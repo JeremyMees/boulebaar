@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { listPages, revalidationPaths } from '../../../server/utils/page-paths'
 
+const buildId = 'build-1'
+const payload = (path: string) => `${path}/_payload.json?_b=${buildId}`
+
 const aiAndSitemapFiles = ['/llms.txt', '/sitemap.md', '/sitemap.xml']
 
 const fakeClient = (pages: { slug: string; _updatedAt?: string }[] = []) => ({
@@ -35,12 +38,12 @@ describe('listPages', () => {
 })
 
 describe('revalidationPaths', () => {
-  it('revalidates a changed page, its markdown and the AI and sitemap files', async () => {
+  it('revalidates a changed page, its payload, its markdown and the AI and sitemap files', async () => {
     const client = fakeClient()
 
     expect(
-      await revalidationPaths({ _type: 'page', slug: 'vibe' }, client),
-    ).toEqual(['/vibe', '/vibe.md', ...aiAndSitemapFiles])
+      await revalidationPaths({ _type: 'page', slug: 'vibe' }, client, buildId),
+    ).toEqual(['/vibe', payload('/vibe'), '/vibe.md', ...aiAndSitemapFiles])
     expect(client.fetch).not.toHaveBeenCalled()
   })
 
@@ -48,21 +51,26 @@ describe('revalidationPaths', () => {
     const paths = await revalidationPaths(
       { _type: 'page', slug: '/' },
       fakeClient(),
+      buildId,
     )
 
     expect(paths).toContain('/')
     expect(paths).toContain('/index.md')
+    expect(paths).toContain(`/_payload.json?_b=${buildId}`)
   })
 
   it('revalidates both the old and new path when a page is renamed', async () => {
     const paths = await revalidationPaths(
       { _type: 'page', slug: 'menu', previousSlug: 'kaart' },
       fakeClient(),
+      buildId,
     )
 
     expect(paths).toEqual([
       '/menu',
       '/kaart',
+      payload('/menu'),
+      payload('/kaart'),
       '/menu.md',
       '/kaart.md',
       ...aiAndSitemapFiles,
@@ -73,26 +81,42 @@ describe('revalidationPaths', () => {
     const paths = await revalidationPaths(
       { _type: 'page', slug: null, previousSlug: 'kaart' },
       fakeClient(),
+      buildId,
     )
 
-    expect(paths).toEqual(['/kaart', '/kaart.md', ...aiAndSitemapFiles])
+    expect(paths).toEqual([
+      '/kaart',
+      payload('/kaart'),
+      '/kaart.md',
+      ...aiAndSitemapFiles,
+    ])
   })
 
   it('does not repeat a path when the slug did not change', async () => {
     const paths = await revalidationPaths(
       { _type: 'page', slug: 'vibe', previousSlug: '/vibe/' },
       fakeClient(),
+      buildId,
     )
 
-    expect(paths).toEqual(['/vibe', '/vibe.md', ...aiAndSitemapFiles])
+    expect(paths).toEqual([
+      '/vibe',
+      payload('/vibe'),
+      '/vibe.md',
+      ...aiAndSitemapFiles,
+    ])
   })
 
   it('revalidates every page for other document types like the global config', async () => {
     const client = fakeClient([{ slug: '/' }, { slug: 'vibe' }])
 
-    expect(await revalidationPaths({ _type: 'config' }, client)).toEqual([
+    expect(
+      await revalidationPaths({ _type: 'config' }, client, buildId),
+    ).toEqual([
       '/',
       '/vibe',
+      `/_payload.json?_b=${buildId}`,
+      payload('/vibe'),
       '/index.md',
       '/vibe.md',
       ...aiAndSitemapFiles,
@@ -102,16 +126,14 @@ describe('revalidationPaths', () => {
   it('revalidates every page when a page payload has no slugs', async () => {
     const client = fakeClient([{ slug: 'vibe' }])
 
-    expect(await revalidationPaths({ _type: 'page' }, client)).toEqual([
-      '/vibe',
-      '/vibe.md',
-      ...aiAndSitemapFiles,
-    ])
+    expect(await revalidationPaths({ _type: 'page' }, client, buildId)).toEqual(
+      ['/vibe', payload('/vibe'), '/vibe.md', ...aiAndSitemapFiles],
+    )
   })
 
   it('revalidates every page for an empty payload', async () => {
     const client = fakeClient([{ slug: 'vibe' }])
 
-    expect(await revalidationPaths({}, client)).toContain('/vibe')
+    expect(await revalidationPaths({}, client, buildId)).toContain('/vibe')
   })
 })

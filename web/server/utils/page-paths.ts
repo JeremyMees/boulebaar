@@ -1,4 +1,4 @@
-import { withLeadingSlash, withoutTrailingSlash } from 'ufo'
+import { joinURL, withLeadingSlash, withoutTrailingSlash, withQuery } from 'ufo'
 
 interface SanityFetcher {
   fetch: <T>(query: string) => Promise<T>
@@ -32,6 +32,10 @@ function toMarkdownPath(path: string) {
   return path === '/' ? '/index.md' : `${path}.md`
 }
 
+function toPayloadPath(path: string, buildId: string) {
+  return withQuery(joinURL(path, '_payload.json'), { _b: buildId })
+}
+
 export async function listPages(client: SanityFetcher): Promise<Page[]> {
   const pages =
     await client.fetch<{ slug: string; _updatedAt: string }[]>(pagesQuery)
@@ -45,6 +49,7 @@ export async function listPages(client: SanityFetcher): Promise<Page[]> {
 export async function revalidationPaths(
   payload: RevalidationPayload,
   client: SanityFetcher,
+  buildId: string,
 ): Promise<string[]> {
   const changedPaths =
     payload._type === 'page'
@@ -60,6 +65,7 @@ export async function revalidationPaths(
   return [
     ...new Set([
       ...pagePaths,
+      ...pagePaths.map(path => toPayloadPath(path, buildId)),
       ...pagePaths.map(toMarkdownPath),
       ...alwaysRevalidated,
     ]),

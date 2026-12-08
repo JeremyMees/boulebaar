@@ -2,7 +2,8 @@ import { isValidSignature, SIGNATURE_HEADER_NAME } from '@sanity/webhook'
 
 export default defineEventHandler(async event => {
   const { revalidateSecret, vercelBypassToken } = useRuntimeConfig(event)
-  const { baseUrl } = useRuntimeConfig(event).public
+  const { app, public: publicConfig } = useRuntimeConfig(event)
+  const { baseUrl } = publicConfig
   const signature = getHeader(event, SIGNATURE_HEADER_NAME)
   const body = (await readRawBody(event, 'utf8')) ?? ''
 
@@ -21,7 +22,11 @@ export default defineEventHandler(async event => {
     })
   }
 
-  const paths = await revalidationPaths(parsePayload(body), useSanity(event))
+  const paths = await revalidationPaths(
+    parsePayload(body),
+    useSanity(event),
+    app.buildId,
+  )
 
   const results = await Promise.allSettled(
     paths.map(path =>
